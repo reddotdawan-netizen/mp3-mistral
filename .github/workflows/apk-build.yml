@@ -1,0 +1,48 @@
+name: Build Android APK
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install Gradle 8.7
+        run: |
+          curl -fsSL https://services.gradle.org/distributions/gradle-8.7-bin.zip -o /tmp/gradle.zip
+          unzip -q /tmp/gradle.zip -d /opt
+          echo "/opt/gradle-8.7/bin" >> "$GITHUB_PATH"
+      - name: Build Android apps
+        run: |
+          set -euo pipefail
+          found=0
+          for settings in apps/*/settings.gradle.kts apps/*/settings.gradle; do
+            if [ ! -f "$settings" ]; then
+              continue
+            fi
+            found=1
+            project="${settings%/*}"
+            echo "Building $project"
+            (cd "$project" && gradle test assembleDebug --no-daemon)
+          done
+          if [ "$found" -eq 0 ]; then
+            echo "No Android app found under apps/"
+            exit 1
+          fi
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apks
+          path: apps/*/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
